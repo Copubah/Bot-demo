@@ -4,8 +4,8 @@
 
 | Metric | Value |
 |---|---|
-| Temperature | 24.4°C |
-| Wind Speed | 12.9 km/h |
+| Temperature | 17.2°C |
+| Wind Speed | 8.1 km/h |
 | Condition | Light drizzle |
 | Humidity | None% |
 | Precipitation Chance | None% |
