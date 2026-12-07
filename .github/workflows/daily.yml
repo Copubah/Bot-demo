@@ -20,8 +20,8 @@ jobs:
         with:
           python-version: "3.10"
 
-      - name: Install requests
-        run: pip install requests
+      - name: Install dependencies
+        run: pip install -r requirements.txt
 
       - name: Run script
         run: python script.py
@@ -30,8 +30,12 @@ jobs:
         run: |
           git config user.name "github-actions"
           git config user.email "actions@github.com"
-          git add dashboard.md
-          git commit -m "daily weather update" || exit 0
-          git push https://${{ secrets.PAT_TOKEN }}@github.com/Copubah/Bot-demo.git main
+          git add dashboard.md history/
+          if git diff --cached --quiet; then
+            echo "No generated files changed."
+          else
+            git commit -m "daily weather update"
+            git push origin HEAD:main
+          fi
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

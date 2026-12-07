@@ -1,7 +1,9 @@
 import requests
 import json
 import os
+import time
 from datetime import datetime
+from zoneinfo import ZoneInfo
 
 # --- Load config ---
 CONFIG_FILE = "config.json"
@@ -15,6 +17,7 @@ def load_config():
         "city": "Nairobi",
         "latitude": -1.2864,
         "longitude": 36.8172,
+        "timezone": "Africa/Nairobi",
         "dashboard_file": "dashboard.md",
         "history_dir": "history"
     }
@@ -46,25 +49,63 @@ WEATHER_CODES = {
     99: "Thunderstorm with heavy hail",
 }
 
-def fetch_weather(lat, lon):
-    url = (
-        f"https://api.open-meteo.com/v1/forecast"
-        f"?latitude={lat}&longitude={lon}"
-        f"&current_weather=true"
-        f"&hourly=relativehumidity_2m,precipitation_probability,uv_index"
-    )
-    response = requests.get(url, timeout=10)
-    response.raise_for_status()
-    return response.json()
+def fetch_weather(lat, lon, timezone="Africa/Nairobi"):
+    url = "https://api.open-meteo.com/v1/forecast"
+    params = {
+        "latitude": lat,
+        "longitude": lon,
+        "current_weather": "true",
+        "hourly": "relativehumidity_2m,precipitation_probability,uv_index",
+        "timezone": timezone,
+    }
+    max_attempts = 3
+    for attempt in range(max_attempts):
+        try:
+            response = requests.get(url, params=params, timeout=(5, 20))
+            response.raise_for_status()
+            return response.json()
+        except requests.exceptions.HTTPError as error:
+            status = error.response.status_code if error.response is not None else None
+            retryable = status == 429 or (status is not None and status >= 500)
+            if not retryable or attempt == max_attempts - 1:
+                raise
+        except (requests.exceptions.Timeout, requests.exceptions.ConnectionError):
+            if attempt == max_attempts - 1:
+                raise
+
+        # Back off between transient failures; don't retry malformed requests.
+        if attempt < max_attempts - 1:
+            time.sleep(2 ** attempt)
 
 def parse_weather(data):
-    current = data["current_weather"]
-    hourly = data.get("hourly", {})
+    if data.get("error"):
+        raise ValueError(f"Weather API error: {data.get('reason', 'unknown error')}")
+    current = data.get("current_weather")
+    if not isinstance(current, dict):
+        raise ValueError("Weather API response is missing current_weather data")
+    required = ("temperature", "windspeed", "weathercode", "time")
+    missing = [key for key in required if key not in current]
+    if missing:
+        raise ValueError(f"Weather API current_weather is missing: {', '.join(missing)}")
 
-    # Pull the first hourly values as a proxy for current conditions
-    humidity = hourly.get("relativehumidity_2m", [None])[0]
-    precip_prob = hourly.get("precipitation_probability", [None])[0]
-    uv_index = hourly.get("uv_index", [None])[0]
+    hourly = data.get("hourly", {})
+    times = hourly.get("time", [])
+    if not isinstance(times, list):
+        times = []
+    try:
+        hour_index = times.index(current["time"])
+    except ValueError:
+        hour_index = None
+
+    def hourly_value(name):
+        values = hourly.get(name, [])
+        if hour_index is None or hour_index >= len(values):
+            return None
+        return values[hour_index]
+
+    humidity = hourly_value("relativehumidity_2m")
+    precip_prob = hourly_value("precipitation_probability")
+    uv_index = hourly_value("uv_index")
 
     return {
         "temperature": current["temperature"],
@@ -77,12 +118,6 @@ def parse_weather(data):
     }
 
 def build_report(city, weather, date_str):
-    humidity_line = f"Humidity:              {weather['humidity']}%" if weather['humidity'] is not None else ""
-    precip_line   = f"Precipitation Chance:  {weather['precip_probability']}%" if weather['precip_probability'] is not None else ""
-    uv_line       = f"UV Index:              {weather['uv_index']}" if weather['uv_index'] is not None else ""
-
-    extras = "\n".join(line for line in [humidity_line, precip_line, uv_line] if line)
-
     return f"""## Weather Dashboard — {city}
 
 **Date:** {date_str}
@@ -103,17 +138,6 @@ def write_dashboard(report, filepath):
     with open(filepath, "w") as f:
         f.write(report)
 
-def append_to_history(report, history_dir, date_str):
-    os.makedirs(history_dir, exist_ok=True)
-    history_file = os.path.join(history_dir, f"{date_str}.md")
-    with open(history_file, "w") as f:
-        f.write(report)
-
-    # Also append a one-line summary to the history log
-    log_file = os.path.join(history_dir, "log.md")
-    with open(log_file, "a") as f:
-        f.write(f"| {date_str} | {report.split('Temperature')[0]} |\n")  # placeholder
-
 def append_summary_to_log(weather, city, date_str, history_dir):
     os.makedirs(history_dir, exist_ok=True)
     log_file = os.path.join(history_dir, "log.md")
@@ -123,25 +147,33 @@ def append_summary_to_log(weather, city, date_str, history_dir):
             f.write("# Weather History Log\n\n")
             f.write("| Date | Temp (°C) | Wind (km/h) | Condition | Humidity | Precip % | UV |\n")
             f.write("|---|---|---|---|---|---|---|\n")
-    with open(log_file, "a") as f:
-        f.write(
-            f"| {date_str} | {weather['temperature']} | {weather['windspeed']} "
-            f"| {weather['condition']} | {weather['humidity']}% "
-            f"| {weather['precip_probability']}% | {weather['uv_index']} |\n"
-        )
+    with open(log_file) as f:
+        lines = f.readlines()
+    header = lines[:3]
+    rows = [line for line in lines[3:] if line.startswith("| ") and len(line) > 13]
+    rows = [line for line in rows if not line.startswith(f"| {date_str} |")]
+    rows.append(
+        f"| {date_str} | {weather['temperature']} | {weather['windspeed']} "
+        f"| {weather['condition']} | {weather['humidity']}% "
+        f"| {weather['precip_probability']}% | {weather['uv_index']} |\n"
+    )
+    rows.sort(key=lambda line: line.split("|", 2)[1].strip())
+    with open(log_file, "w") as f:
+        f.writelines(header + rows)
 
 def main():
     config = load_config()
     city        = config["city"]
     lat         = config["latitude"]
     lon         = config["longitude"]
+    timezone    = config.get("timezone", "Africa/Nairobi")
     dashboard   = config["dashboard_file"]
     history_dir = config["history_dir"]
 
-    today = datetime.now().strftime("%Y-%m-%d")
+    today = datetime.now(ZoneInfo(timezone)).strftime("%Y-%m-%d")
 
     try:
-        raw_data = fetch_weather(lat, lon)
+        raw_data = fetch_weather(lat, lon, timezone)
         weather  = parse_weather(raw_data)
         report   = build_report(city, weather, today)
 
@@ -165,8 +197,8 @@ def main():
         print(error_msg)
         raise
 
-    except requests.exceptions.HTTPError as e:
-        error_msg = f" Weather fetch failed on {today}: HTTP error — {e}\n"
+    except requests.exceptions.RequestException as e:
+        error_msg = f"Weather fetch failed on {today}: {e}\n"
         with open(dashboard, "w") as f:
             f.write(error_msg)
         print(error_msg)

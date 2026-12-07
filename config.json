@@ -2,6 +2,7 @@
   "city": "Nairobi",
   "latitude": -1.2864,
   "longitude": 36.8172,
+  "timezone": "Africa/Nairobi",
   "dashboard_file": "dashboard.md",
   "history_dir": "history"
 }
