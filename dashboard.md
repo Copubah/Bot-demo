@@ -4,8 +4,8 @@
 
 | Metric | Value |
 |---|---|
-| Temperature | 16.4°C |
-| Wind Speed | 7.2 km/h |
+| Temperature | 20.4°C |
+| Wind Speed | 10.2 km/h |
 | Condition | Clear sky |
 | Humidity | None% |
 | Precipitation Chance | None% |
