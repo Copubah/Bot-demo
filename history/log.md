@@ -10,3 +10,4 @@
 | 2026-12-14 | 16.4 | 6.7 | Mainly clear | None% | None% | None |
 | 2026-12-15 | 15.4 | 6.2 | Clear sky | 83% | 2% | 0.0 |
 | 2026-12-16 | 20.4 | 10.2 | Clear sky | None% | None% | None |
+| 2026-12-17 | 24.8 | 11.2 | Light drizzle | None% | None% | None |
