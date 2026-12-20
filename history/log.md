@@ -13,3 +13,4 @@
 | 2026-12-17 | 24.8 | 11.2 | Light drizzle | None% | None% | None |
 | 2026-12-18 | 23.0 | 17.2 | Moderate drizzle | None% | None% | None |
 | 2026-12-19 | 25.5 | 18.5 | Mainly clear | None% | None% | None |
+| 2026-12-20 | 25.4 | 19.5 | Clear sky | None% | None% | None |
