@@ -1,12 +1,12 @@
 ## Weather Dashboard — Nairobi
 
-**Date:** 2026-12-21
+**Date:** 2026-12-22
 
 | Metric | Value |
 |---|---|
-| Temperature | 20.5°C |
-| Wind Speed | 14.6 km/h |
-| Condition | Overcast |
+| Temperature | 22.8°C |
+| Wind Speed | 16.8 km/h |
+| Condition | Light drizzle |
 | Humidity | None% |
 | Precipitation Chance | None% |
 | UV Index | None |
